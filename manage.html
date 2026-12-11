@@ -60,7 +60,7 @@
             <div class="card">
                 <h3>Gérer les Catégories (Ordre d'affichage : du premier au dernier)</h3>
                 <p style="font-size: 0.85rem; color: #aaa; margin-top: -5px; margin-bottom: 12px;">
-                    La première catégorie en haut apparaîtra en premier sur le menu, et la dernière en bas apparaîtra en dernier.
+                    Utilisez les flèches <strong>↑</strong> et <strong>↓</strong> pour changer l'ordre : la première en haut s'affichera en premier sur le site.
                 </p>
                 <div class="category-input-group">
                     <input type="text" id="newCategoryName" placeholder="Nom de la nouvelle catégorie">
@@ -129,6 +129,137 @@
 
     <!-- Link to external JS -->
     <script src="manage.js"></script>
+
+    <!-- Category Reorder Controls & Firestore Persistence -->
+    <script>
+        document.addEventListener("DOMContentLoaded", () => {
+            const categoryList = document.getElementById("categoryList");
+            if (!categoryList) return;
+
+            let isSyncing = false;
+
+            function getCleanCategoryName(el) {
+                const clone = el.cloneNode(true);
+                clone.querySelectorAll("button, .cat-reorder-controls, .cat-order-badge").forEach(n => n.remove());
+                return clone.textContent.replace(/[✕×]/g, "").trim();
+            }
+
+            async function saveCategoryOrderToFirestore() {
+                if (typeof firebase === "undefined" || !firebase.apps.length) return;
+                const firestore = firebase.firestore();
+                const items = Array.from(categoryList.children);
+
+                try {
+                    const snapshot = await firestore.collection("categories").get();
+                    if (snapshot.empty) return;
+
+                    const batch = firestore.batch();
+                    items.forEach((item, index) => {
+                        const catName = getCleanCategoryName(item);
+                        const docId = item.dataset.id;
+
+                        let matchedDoc = null;
+                        if (docId) {
+                            matchedDoc = snapshot.docs.find(d => d.id === docId);
+                        }
+                        if (!matchedDoc && catName) {
+                            matchedDoc = snapshot.docs.find(d => (d.data().name || "").trim().toLowerCase() === catName.toLowerCase());
+                        }
+
+                        if (matchedDoc) {
+                            batch.update(matchedDoc.ref, { order: index });
+                        }
+                    });
+                    await batch.commit();
+                } catch (err) {
+                    console.error("Erreur lors de la sauvegarde de l'ordre des catégories :", err);
+                }
+            }
+
+            function enhanceCategoryRows() {
+                if (isSyncing) return;
+                isSyncing = true;
+
+                const items = Array.from(categoryList.children);
+                items.forEach((item, index) => {
+                    item.style.display = "flex";
+                    item.style.alignItems = "center";
+                    item.style.justifyContent = "space-between";
+                    item.style.padding = "10px 14px";
+                    item.style.background = "#222";
+                    item.style.border = "1px solid #444";
+                    item.style.borderRadius = "6px";
+
+                    // Update or add position badge (#1, #2, ...)
+                    let badge = item.querySelector(".cat-order-badge");
+                    if (!badge) {
+                        badge = document.createElement("span");
+                        badge.className = "cat-order-badge";
+                        badge.style.cssText = "color: #ffcc00; font-weight: bold; margin-right: 10px;";
+                        item.insertBefore(badge, item.firstChild);
+                    }
+                    badge.textContent = `#${index + 1}`;
+
+                    // Add Up/Down reorder buttons if not yet present
+                    let controls = item.querySelector(".cat-reorder-controls");
+                    if (!controls) {
+                        controls = document.createElement("span");
+                        controls.className = "cat-reorder-controls";
+                        controls.style.cssText = "display: inline-flex; gap: 6px; margin-left: auto; margin-right: 10px;";
+
+                        const upBtn = document.createElement("button");
+                        upBtn.type = "button";
+                        upBtn.textContent = "↑";
+                        upBtn.title = "Monter (afficher plus tôt)";
+                        upBtn.style.cssText = "background: #333; color: #ffcc00; border: 1px solid #555; border-radius: 4px; padding: 3px 9px; cursor: pointer; font-weight: bold;";
+                        upBtn.onclick = async (e) => {
+                            e.stopPropagation();
+                            if (item.previousElementSibling) {
+                                categoryList.insertBefore(item, item.previousElementSibling);
+                                enhanceCategoryRows();
+                                await saveCategoryOrderToFirestore();
+                            }
+                        };
+
+                        const downBtn = document.createElement("button");
+                        downBtn.type = "button";
+                        downBtn.textContent = "↓";
+                        downBtn.title = "Descendre (afficher plus tard)";
+                        downBtn.style.cssText = "background: #333; color: #ffcc00; border: 1px solid #555; border-radius: 4px; padding: 3px 9px; cursor: pointer; font-weight: bold;";
+                        downBtn.onclick = async (e) => {
+                            e.stopPropagation();
+                            if (item.nextElementSibling) {
+                                categoryList.insertBefore(item.nextElementSibling, item);
+                                enhanceCategoryRows();
+                                await saveCategoryOrderToFirestore();
+                            }
+                        };
+
+                        controls.appendChild(upBtn);
+                        controls.appendChild(downBtn);
+
+                        const deleteBtn = item.querySelector("button:not(.cat-reorder-controls button)");
+                        if (deleteBtn) {
+                            item.insertBefore(controls, deleteBtn);
+                        } else {
+                            item.appendChild(controls);
+                        }
+                    }
+
+                    // Disable Up on first item and Down on last item
+                    const buttons = controls.querySelectorAll("button");
+                    if (buttons[0]) buttons[0].disabled = (index === 0);
+                    if (buttons[1]) buttons[1].disabled = (index === items.length - 1);
+                });
+
+                isSyncing = false;
+            }
+
+            const observer = new MutationObserver(() => enhanceCategoryRows());
+            observer.observe(categoryList, { childList: true });
+            enhanceCategoryRows();
+        });
+    </script>
 
 </body>
 </html>
