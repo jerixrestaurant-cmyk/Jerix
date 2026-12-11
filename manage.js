@@ -17,6 +17,7 @@ let allProductsCache = [];
 let allCategoriesCache = [];
 let salesChartInstance = null;
 let ordersChartInstance = null;
+let isReorderingCategories = false;
 
 // 1. Admin Authentication Check
 auth.onAuthStateChanged((user) => {
@@ -149,6 +150,7 @@ const addProductForm = document.getElementById('addProductForm');
 
 function loadCategoriesAndMenu() {
     db.collection("categories").onSnapshot((snapshot) => {
+        if (isReorderingCategories) return;
         const rawCategories = [];
         snapshot.forEach((doc) => {
             rawCategories.push({ id: doc.id, ...doc.data() });
@@ -244,12 +246,13 @@ window.moveCategory = async function(index, direction) {
     const targetIndex = index + direction;
     if (targetIndex < 0 || targetIndex >= allCategoriesCache.length) return;
 
+    isReorderingCategories = true;
+
     const updated = [...allCategoriesCache];
     const temp = updated[index];
     updated[index] = updated[targetIndex];
     updated[targetIndex] = temp;
 
-    // Update local cache right away for instant UI feedback
     allCategoriesCache = updated.map((cat, idx) => ({ ...cat, order: idx }));
     renderAdminCategories();
 
@@ -263,6 +266,8 @@ window.moveCategory = async function(index, direction) {
     } catch (error) {
         console.error("Erreur lors de la mise à jour de l'ordre des catégories :", error);
         alert("Impossible d'enregistrer le nouvel ordre des catégories.");
+    } finally {
+        isReorderingCategories = false;
     }
 };
 
