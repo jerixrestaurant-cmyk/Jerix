@@ -58,13 +58,16 @@
 
             <!-- Manage Categories Section -->
             <div class="card">
-                <h3>Gérer les Catégories</h3>
+                <h3>Gérer les Catégories (Ordre d'affichage : du premier au dernier)</h3>
+                <p style="font-size: 0.85rem; color: #aaa; margin-top: -5px; margin-bottom: 12px;">
+                    La première catégorie en haut apparaîtra en premier sur le menu, et la dernière en bas apparaîtra en dernier.
+                </p>
                 <div class="category-input-group">
                     <input type="text" id="newCategoryName" placeholder="Nom de la nouvelle catégorie">
                     <button id="addCategoryBtn" class="btn btn-primary">Ajouter Catégorie</button>
                 </div>
-                <div id="categoryList" class="category-chips">
-                    <!-- Existing categories will render here -->
+                <div id="categoryList" class="category-chips" style="display: flex; flex-direction: column; gap: 8px; margin-top: 15px;">
+                    <!-- Existing categories will render here in order -->
                 </div>
             </div>
 
@@ -126,7 +129,6 @@
 
     <!-- Link to external JS -->
     <script src="manage.js"></script>
-
 
 </body>
 </html>
