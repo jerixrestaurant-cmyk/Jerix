@@ -1,527 +1,265 @@
 <!DOCTYPE html>
-
 <html lang="fr">
-
 <head>
-
-<meta charset="UTF-8">
-
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-<title>Administration - Jerix Fusion Bites</title>
-
-<!-- Chart.js CDN for Analytics Graphs -->
-
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-
-<!-- Link to external CSS -->
-
-<link rel="stylesheet" href="manage.css">
-
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Administration - Jerix Fusion Bites</title>
+    <!-- Chart.js CDN for Analytics Graphs -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Link to external CSS -->
+    <link rel="stylesheet" href="manage.css">
 </head>
-
 <body>
 
-
-
-<div class="admin-container" id="adminContent" style="display: block;">
-
-<h1>Panneau d'administration</h1>
-
-<p>Espace de gestion et d'analytique réservé aux administrateurs.</p>
-
-
-
-<!-- ANALYTICS SECTION -->
-
-<div class="analytics-grid">
-
-<div class="chart-card">
-
-<h3>Volume des Ventes & Revenus Totaux par Jour</h3>
-
-<div class="chart-container">
-
-<canvas id="salesBarChart"></canvas>
-
-</div>
-
-</div>
-
-<div class="chart-card">
-
-<h3>Commandes & Modes de Paiement</h3>
-
-<div class="chart-container">
-
-<canvas id="ordersPieChart"></canvas>
-
-</div>
-
-</div>
-
-</div>
-
-
-
-<!-- RESET ORDERS & PAYMENTS BUTTON -->
-
-<div style="text-align: right; margin: 15px 0 30px 0;">
-
-<button id="resetAnalyticsBtn" onclick="resetOrdersAndPayments()" style="
-
-background-color: #ff4444;
-
-color: #fff;
-
-border: none;
-
-padding: 10px 18px;
-
-border-radius: 6px;
-
-font-weight: bold;
-
-cursor: pointer;
-
-font-size: 0.9rem;">
-
-🗑️ Réinitialiser les commandes et paiements (Espèces / Carte)
-
-</button>
-
-</div>
-
-
-
-<!-- MENU MANAGEMENT SECTION -->
-
-<div class="menu-section">
-
-<h2>Gestion du Menu</h2>
-
-<p>Filtrez par catégorie pour voir, modifier, changer les images ou supprimer des produits du site principal.</p>
-
-
-
-<!-- Dynamic Category Filter Tabs -->
-
-<div class="category-filter-tabs" id="adminCategoryTabs">
-
-<!-- Populated dynamically from Firestore -->
-
-</div>
-
-
-
-<!-- Manage Categories Section -->
-
-<div class="card">
-
-<h3>Gérer les Catégories (Ordre d'affichage : du premier au dernier)</h3>
-
-<p style="font-size: 0.85rem; color: #aaa; margin-top: -5px; margin-bottom: 12px;">
-
-Utilisez les flèches <strong>↑</strong> et <strong>↓</strong> pour changer l'ordre : la première en haut s'affichera en premier sur le site.
-
-</p>
-
-<div class="category-input-group">
-
-<input type="text" id="newCategoryName" placeholder="Nom de la nouvelle catégorie">
-
-<button id="addCategoryBtn" class="btn btn-primary">Ajouter Catégorie</button>
-
-</div>
-
-<div id="categoryList" class="category-chips" style="display: flex; flex-direction: column; gap: 8px; margin-top: 15px;">
-
-<!-- Existing categories will render here in order -->
-
-</div>
-
-</div>
-
-
-
-<!-- Add Product Form -->
-
-<div class="add-product-form">
-
-<h3 style="color: #ffd700; margin-top: 0;">Ajouter un nouveau produit</h3>
-
-<form id="addProductForm">
-
-<div class="form-row">
-
-<div class="form-group">
-
-<label for="productName">Nom du produit :</label>
-
-<input type="text" id="productName" placeholder="Ex: Burger Fusion" required>
-
-</div>
-
-<div class="form-group">
-
-<label for="productPrice">Prix (€) :</label>
-
-<input type="number" step="0.01" id="productPrice" placeholder="Ex: 8.50" required>
-
-</div>
-
-</div>
-
-<div class="form-row">
-
-<div class="form-group">
-
-<label for="productCategory">Catégorie :</label>
-
-<select id="productCategory" required>
-
-<!-- Populated dynamically from Firestore -->
-
-</select>
-
-</div>
-
-<div class="form-group">
-
-<label for="productImage">URL de l'image :</label>
-
-<input type="text" id="productImage" placeholder="Ex: images/burger.jpg">
-
-</div>
-
-</div>
-
-<button type="submit" class="btn btn-primary">Ajouter au menu</button>
-
-</form>
-
-</div>
-
-
-
-<!-- Products Table -->
-
-<table id="menuTable">
-
-<thead>
-
-<tr>
-
-<th>Image & Nom</th>
-
-<th>Catégorie</th>
-
-<th>Prix (€)</th>
-
-<th>Actions</th>
-
-</tr>
-
-</thead>
-
-<tbody id="menuTableBody">
-
-<!-- Dynamic rows loaded from Firestore -->
-
-</tbody>
-
-</table>
-
-</div>
-
-
-
-<div style="text-align: center; margin-top: 30px;">
-
-<a href="index.html" class="btn-back">Retour à l'accueil</a>
-
-</div>
-
-</div>
-
-
-
-<!-- Firebase SDK Scripts -->
-
-<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
-
-<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
-
-<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
-
-
-
-<!-- Link to external JS -->
-
-<script src="manage.js"></script>
-
-
-
-<!-- Category Reorder Controls & Firestore Persistence -->
-
-<script>
-
-document.addEventListener("DOMContentLoaded", () => {
-
-const categoryList = document.getElementById("categoryList");
-
-if (!categoryList) return;
-
-
-
-let isSyncing = false;
-
-
-
-function getCleanCategoryName(el) {
-
-const clone = el.cloneNode(true);
-
-clone.querySelectorAll("button, .cat-reorder-controls, .cat-order-badge").forEach(n => n.remove());
-
-return clone.textContent.replace(/[✕×]/g, "").trim();
-
-}
-
-
-
-async function saveCategoryOrderToFirestore() {
-
-if (typeof firebase === "undefined" || !firebase.apps.length) return;
-
-const firestore = firebase.firestore();
-
-const items = Array.from(categoryList.children);
-
-
-
-try {
-
-const snapshot = await firestore.collection("categories").get();
-
-if (snapshot.empty) return;
-
-
-
-const batch = firestore.batch();
-
-items.forEach((item, index) => {
-
-const catName = getCleanCategoryName(item);
-
-const docId = item.dataset.id;
-
-
-
-let matchedDoc = null;
-
-if (docId) {
-
-matchedDoc = snapshot.docs.find(d => d.id === docId);
-
-}
-
-if (!matchedDoc && catName) {
-
-matchedDoc = snapshot.docs.find(d => (d.data().name || "").trim().toLowerCase() === catName.toLowerCase());
-
-}
-
-
-
-if (matchedDoc) {
-
-batch.update(matchedDoc.ref, { order: index });
-
-}
-
-});
-
-await batch.commit();
-
-} catch (err) {
-
-console.error("Erreur lors de la sauvegarde de l'ordre des catégories :", err);
-
-}
-
-}
-
-
-
-function enhanceCategoryRows() {
-
-if (isSyncing) return;
-
-isSyncing = true;
-
-
-
-const items = Array.from(categoryList.children);
-
-items.forEach((item, index) => {
-
-item.style.display = "flex";
-
-item.style.alignItems = "center";
-
-item.style.justifyContent = "space-between";
-
-item.style.padding = "10px 14px";
-
-item.style.background = "#222";
-
-item.style.border = "1px solid #444";
-
-item.style.borderRadius = "6px";
-
-
-
-// Update or add position badge (#1, #2, ...)
-
-let badge = item.querySelector(".cat-order-badge");
-
-if (!badge) {
-
-badge = document.createElement("span");
-
-badge.className = "cat-order-badge";
-
-badge.style.cssText = "color: #ffcc00; font-weight: bold; margin-right: 10px;";
-
-item.insertBefore(badge, item.firstChild);
-
-}
-
-badge.textContent = `#${index + 1}`;
-
-
-
-// Add Up/Down reorder buttons if not yet present
-
-let controls = item.querySelector(".cat-reorder-controls");
-
-if (!controls) {
-
-controls = document.createElement("span");
-
-controls.className = "cat-reorder-controls";
-
-controls.style.cssText = "display: inline-flex; gap: 6px; margin-left: auto; margin-right: 10px;";
-
-
-
-const upBtn = document.createElement("button");
-
-upBtn.type = "button";
-
-upBtn.textContent = "↑";
-
-upBtn.title = "Monter (afficher plus tôt)";
-
-upBtn.style.cssText = "background: #333; color: #ffcc00; border: 1px solid #555; border-radius: 4px; padding: 3px 9px; cursor: pointer; font-weight: bold;";
-
-upBtn.onclick = async (e) => {
-
-e.stopPropagation();
-
-if (item.previousElementSibling) {
-
-categoryList.insertBefore(item, item.previousElementSibling);
-
-enhanceCategoryRows();
-
-await saveCategoryOrderToFirestore();
-
-}
-
-};
-
-
-
-const downBtn = document.createElement("button");
-
-downBtn.type = "button";
-
-downBtn.textContent = "↓";
-
-downBtn.title = "Descendre (afficher plus tard)";
-
-downBtn.style.cssText = "background: #333; color: #ffcc00; border: 1px solid #555; border-radius: 4px; padding: 3px 9px; cursor: pointer; font-weight: bold;";
-
-downBtn.onclick = async (e) => {
-
-e.stopPropagation();
-
-if (item.nextElementSibling) {
-
-categoryList.insertBefore(item.nextElementSibling, item);
-
-enhanceCategoryRows();
-
-await saveCategoryOrderToFirestore();
-
-}
-
-};
-
-controls.appendChild(upBtn);
-
-controls.appendChild(downBtn);
-
-
-
-const deleteBtn = item.querySelector("button:not(.cat-reorder-controls button)");
-
-if (deleteBtn) {
-
-item.insertBefore(controls, deleteBtn);
-
-} else {
-
-item.appendChild(controls);
-
-}
-
-}
-
-
-
-// Disable Up on first item and Down on last item
-
-const buttons = controls.querySelectorAll("button");
-
-if (buttons[0]) buttons[0].disabled = (index === 0);
-
-if (buttons[1]) buttons[1].disabled = (index === items.length - 1);
-
-});
-
-
-
-isSyncing = false;
-
-}
-
-
-
-const observer = new MutationObserver(() => enhanceCategoryRows());
-
-observer.observe(categoryList, { childList: true });
-
-enhanceCategoryRows();
-
-});
-
-</script>
-
-
+    <div class="admin-container" id="adminContent" style="display: block;">
+        <h1>Panneau d'administration</h1>
+        <p>Espace de gestion et d'analytique réservé aux administrateurs.</p>
+
+        <!-- ANALYTICS SECTION -->
+        <div class="analytics-grid">
+            <div class="chart-card">
+                <h3>Volume des Ventes & Revenus Totaux par Jour</h3>
+                <div class="chart-container">
+                    <canvas id="salesBarChart"></canvas>
+                </div>
+            </div>
+            <div class="chart-card">
+                <h3>Commandes & Modes de Paiement</h3>
+                <div class="chart-container">
+                    <canvas id="ordersPieChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- RESET ORDERS & PAYMENTS BUTTON -->
+        <div style="text-align: right; margin: 15px 0 30px 0;">
+            <button id="resetAnalyticsBtn" onclick="resetOrdersAndPayments()" style="
+                background-color: #ff4444;
+                color: #fff;
+                border: none;
+                padding: 10px 18px;
+                border-radius: 6px;
+                font-weight: bold;
+                cursor: pointer;
+                font-size: 0.9rem;">
+                🗑️ Réinitialiser les commandes et paiements (Espèces / Carte)
+            </button>
+        </div>
+
+        <!-- MENU MANAGEMENT SECTION -->
+        <div class="menu-section">
+            <h2>Gestion du Menu</h2>
+            <p>Filtrez par catégorie pour voir, modifier, changer les images ou supprimer des produits du site principal.</p>
+
+            <!-- Dynamic Category Filter Tabs -->
+            <div class="category-filter-tabs" id="adminCategoryTabs">
+                <!-- Populated dynamically from Firestore -->
+            </div>
+
+            <!-- Manage Categories Section -->
+            <div class="card">
+                <h3>Gérer les Catégories (Ordre d'affichage : du premier au dernier)</h3>
+                <p style="font-size: 0.85rem; color: #aaa; margin-top: -5px; margin-bottom: 12px;">
+                    Utilisez les flèches <strong>↑</strong> et <strong>↓</strong> pour changer l'ordre : la première en haut s'affichera en premier sur le site.
+                </p>
+                <div class="category-input-group">
+                    <input type="text" id="newCategoryName" placeholder="Nom de la nouvelle catégorie">
+                    <button id="addCategoryBtn" class="btn btn-primary">Ajouter Catégorie</button>
+                </div>
+                <div id="categoryList" class="category-chips" style="display: flex; flex-direction: column; gap: 8px; margin-top: 15px;">
+                    <!-- Existing categories will render here in order -->
+                </div>
+            </div>
+
+            <!-- Add Product Form -->
+            <div class="add-product-form">
+                <h3 style="color: #ffd700; margin-top: 0;">Ajouter un nouveau produit</h3>
+                <form id="addProductForm">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="productName">Nom du produit :</label>
+                            <input type="text" id="productName" placeholder="Ex: Burger Fusion" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="productPrice">Prix (€) :</label>
+                            <input type="number" step="0.01" id="productPrice" placeholder="Ex: 8.50" required>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="productCategory">Catégorie :</label>
+                            <select id="productCategory" required>
+                                <!-- Populated dynamically from Firestore -->
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="productImage">URL de l'image :</label>
+                            <input type="text" id="productImage" placeholder="Ex: images/burger.jpg">
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-primary">Ajouter au menu</button>
+                </form>
+            </div>
+
+            <!-- Products Table -->
+            <table id="menuTable">
+                <thead>
+                    <tr>
+                        <th>Image & Nom</th>
+                        <th>Catégorie</th>
+                        <th>Prix (€)</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="menuTableBody">
+                    <!-- Dynamic rows loaded from Firestore -->
+                </tbody>
+            </table>
+        </div>
+
+        <div style="text-align: center; margin-top: 30px;">
+            <a href="index.html" class="btn-back">Retour à l'accueil</a>
+        </div>
+    </div>
+
+    <!-- Firebase SDK Scripts -->
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+
+    <!-- Link to external JS -->
+    <script src="manage.js"></script>
+
+    <!-- Category Reorder Controls & Firestore Persistence -->
+    <script>
+        document.addEventListener("DOMContentLoaded", () => {
+            const categoryList = document.getElementById("categoryList");
+            if (!categoryList) return;
+
+            let isSyncing = false;
+
+            function getCleanCategoryName(el) {
+                const clone = el.cloneNode(true);
+                clone.querySelectorAll("button, .cat-reorder-controls, .cat-order-badge").forEach(n => n.remove());
+                return clone.textContent.replace(/[✕×]/g, "").trim();
+            }
+
+            async function saveCategoryOrderToFirestore() {
+                if (typeof firebase === "undefined" || !firebase.apps.length) return;
+                const firestore = firebase.firestore();
+                const items = Array.from(categoryList.children);
+
+                try {
+                    const snapshot = await firestore.collection("categories").get();
+                    if (snapshot.empty) return;
+
+                    const batch = firestore.batch();
+                    items.forEach((item, index) => {
+                        const catName = getCleanCategoryName(item);
+                        const docId = item.dataset.id;
+
+                        let matchedDoc = null;
+                        if (docId) {
+                            matchedDoc = snapshot.docs.find(d => d.id === docId);
+                        }
+                        if (!matchedDoc && catName) {
+                            matchedDoc = snapshot.docs.find(d => (d.data().name || "").trim().toLowerCase() === catName.toLowerCase());
+                        }
+
+                        if (matchedDoc) {
+                            batch.update(matchedDoc.ref, { order: index });
+                        }
+                    });
+                    await batch.commit();
+                } catch (err) {
+                    console.error("Erreur lors de la sauvegarde de l'ordre des catégories :", err);
+                }
+            }
+
+            function enhanceCategoryRows() {
+                if (isSyncing) return;
+                isSyncing = true;
+
+                const items = Array.from(categoryList.children);
+                items.forEach((item, index) => {
+                    item.style.display = "flex";
+                    item.style.alignItems = "center";
+                    item.style.justifyContent = "space-between";
+                    item.style.padding = "10px 14px";
+                    item.style.background = "#222";
+                    item.style.border = "1px solid #444";
+                    item.style.borderRadius = "6px";
+
+                    // Update or add position badge (#1, #2, ...)
+                    let badge = item.querySelector(".cat-order-badge");
+                    if (!badge) {
+                        badge = document.createElement("span");
+                        badge.className = "cat-order-badge";
+                        badge.style.cssText = "color: #ffcc00; font-weight: bold; margin-right: 10px;";
+                        item.insertBefore(badge, item.firstChild);
+                    }
+                    badge.textContent = `#${index + 1}`;
+
+                    // Add Up/Down reorder buttons if not yet present
+                    let controls = item.querySelector(".cat-reorder-controls");
+                    if (!controls) {
+                        controls = document.createElement("span");
+                        controls.className = "cat-reorder-controls";
+                        controls.style.cssText = "display: inline-flex; gap: 6px; margin-left: auto; margin-right: 10px;";
+
+                        const upBtn = document.createElement("button");
+                        upBtn.type = "button";
+                        upBtn.textContent = "↑";
+                        upBtn.title = "Monter (afficher plus tôt)";
+                        upBtn.style.cssText = "background: #333; color: #ffcc00; border: 1px solid #555; border-radius: 4px; padding: 3px 9px; cursor: pointer; font-weight: bold;";
+                        upBtn.onclick = async (e) => {
+                            e.stopPropagation();
+                            if (item.previousElementSibling) {
+                                categoryList.insertBefore(item, item.previousElementSibling);
+                                enhanceCategoryRows();
+                                await saveCategoryOrderToFirestore();
+                            }
+                        };
+
+                        const downBtn = document.createElement("button");
+                        downBtn.type = "button";
+                        downBtn.textContent = "↓";
+                        downBtn.title = "Descendre (afficher plus tard)";
+                        downBtn.style.cssText = "background: #333; color: #ffcc00; border: 1px solid #555; border-radius: 4px; padding: 3px 9px; cursor: pointer; font-weight: bold;";
+                        downBtn.onclick = async (e) => {
+                            e.stopPropagation();
+                            if (item.nextElementSibling) {
+                                categoryList.insertBefore(item.nextElementSibling, item);
+                                enhanceCategoryRows();
+                                await saveCategoryOrderToFirestore();
+                            }
+                        };
+
+                        controls.appendChild(upBtn);
+                        controls.appendChild(downBtn);
+
+                        const deleteBtn = item.querySelector("button:not(.cat-reorder-controls button)");
+                        if (deleteBtn) {
+                            item.insertBefore(controls, deleteBtn);
+                        } else {
+                            item.appendChild(controls);
+                        }
+                    }
+
+                    // Disable Up on first item and Down on last item
+                    const buttons = controls.querySelectorAll("button");
+                    if (buttons[0]) buttons[0].disabled = (index === 0);
+                    if (buttons[1]) buttons[1].disabled = (index === items.length - 1);
+                });
+
+                isSyncing = false;
+            }
+
+            const observer = new MutationObserver(() => enhanceCategoryRows());
+            observer.observe(categoryList, { childList: true });
+            enhanceCategoryRows();
+        });
+    </script>
 
 </body>
-
 </html>
