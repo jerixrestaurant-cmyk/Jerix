@@ -8,9 +8,12 @@ const firebaseConfig = {
     measurementId: "G-CE02CK78XQ"
 };
 
-firebase.initializeApp(firebaseConfig);
+if (!firebase.apps.length) {
+    firebase.initializeApp(firebaseConfig);
+}
 const auth = firebase.auth();
 const db = firebase.firestore();
+const storage = firebase.storage();
 
 let currentCategoryFilter = 'All';
 let allProductsCache = [];
@@ -338,9 +341,10 @@ function renderTable() {
             <td>
                 <div style="display: flex; align-items: center; gap: 10px;">
                     <img src="${product.image || 'https://via.placeholder.com/45'}" class="product-thumb" alt="Preview" onerror="this.src='https://via.placeholder.com/45'">
-                    <div style="flex-grow: 1;">
-                        <input type="text" value="${product.name}" id="name-${product.id}" style="background:transparent; border:none; color:#fff; width:100%; margin-bottom:4px; font-weight:bold;">
-                        <input type="text" value="${product.image || ''}" id="image-${product.id}" placeholder="URL image" style="background:#1e1e1e; border:1px solid #444; color:#aaa; font-size:0.8em; padding:2px 5px; width:100%;">
+                    <div style="flex-grow: 1; display: flex; flex-direction: column; gap: 4px;">
+                        <input type="text" value="${product.name}" id="name-${product.id}" style="background:transparent; border:none; color:#fff; width:100%; font-weight:bold;">
+                        <input type="hidden" value="${product.image || ''}" id="image-${product.id}">
+                        <input type="file" accept="image/*" id="image-file-${product.id}" style="background:#1e1e1e; border:1px solid #444; color:#aaa; font-size:0.8em; padding:3px; width:100%;">
                     </div>
                 </div>
             </td>
@@ -387,45 +391,68 @@ window.deleteCategory = function(catId) {
     }
 };
 
-// Add New Product
-addProductForm.addEventListener('submit', (e) => {
-    e.preventDefault();
-    const name = document.getElementById('productName').value.trim();
-    const price = parseFloat(document.getElementById('productPrice').value);
-    const category = document.getElementById('productCategory').value;
-    const image = document.getElementById('productImage').value.trim();
+// Upload selected image file to Firebase Storage and return its download URL
+async function uploadProductImageFile(file, fallbackUrl = '') {
+    if (!file) return fallbackUrl;
+    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+    const fileRef = storage.ref(`menu-images/${Date.now()}_${safeName}`);
+    await fileRef.put(file);
+    return await fileRef.getDownloadURL();
+}
 
-    db.collection("menu").add({
-        name: name,
-        price: price,
-        category: category,
-        image: image,
-        createdAt: firebase.firestore.FieldValue.serverTimestamp()
-    }).then(() => {
-        addProductForm.reset();
-        alert("Produit ajouté avec succès !");
-    }).catch((error) => {
-        console.error("Erreur lors de l'ajout :", error);
+// Add New Product with File Upload
+if (addProductForm) {
+    addProductForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const name = document.getElementById('productName').value.trim();
+        const price = parseFloat(document.getElementById('productPrice').value);
+        const category = document.getElementById('productCategory').value;
+        const urlFallbackInput = document.getElementById('productImage');
+        const fileInput = document.getElementById('productImageFile');
+        const file = fileInput && fileInput.files ? fileInput.files[0] : null;
+        const fallbackUrl = urlFallbackInput ? urlFallbackInput.value.trim() : '';
+
+        try {
+            const imageUrl = await uploadProductImageFile(file, fallbackUrl);
+            await db.collection("menu").add({
+                name: name,
+                price: price,
+                category: category,
+                image: imageUrl,
+                createdAt: firebase.firestore.FieldValue.serverTimestamp()
+            });
+            addProductForm.reset();
+            alert("Produit ajouté avec succès !");
+        } catch (error) {
+            console.error("Erreur lors de l'ajout :", error);
+            alert("Erreur lors de l'upload de l'image ou de l'ajout du produit.");
+        }
     });
-});
+}
 
-// Update Existing Product
-window.updateProduct = function(id) {
+// Update Existing Product (supports uploading a new file or keeping current image)
+window.updateProduct = async function(id) {
     const updatedName = document.getElementById(`name-${id}`).value.trim();
     const updatedCategory = document.getElementById(`cat-${id}`).value;
     const updatedPrice = parseFloat(document.getElementById(`price-${id}`).value);
-    const updatedImage = document.getElementById(`image-${id}`).value.trim();
+    const existingUrlEl = document.getElementById(`image-${id}`);
+    const existingUrl = existingUrlEl ? existingUrlEl.value.trim() : '';
+    const fileInput = document.getElementById(`image-file-${id}`);
+    const newFile = fileInput && fileInput.files ? fileInput.files[0] : null;
 
-    db.collection("menu").doc(id).update({
-        name: updatedName,
-        category: updatedCategory,
-        price: updatedPrice,
-        image: updatedImage
-    }).then(() => {
+    try {
+        const finalImageUrl = await uploadProductImageFile(newFile, existingUrl);
+        await db.collection("menu").doc(id).update({
+            name: updatedName,
+            category: updatedCategory,
+            price: updatedPrice,
+            image: finalImageUrl
+        });
         alert("Modifications enregistrées !");
-    }).catch((error) => {
+    } catch (error) {
         console.error("Erreur lors de la mise à jour :", error);
-    });
+        alert("Erreur lors de la mise à jour du produit.");
+    }
 };
 
 // Delete Product
