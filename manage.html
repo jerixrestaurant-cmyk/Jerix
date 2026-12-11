@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Jerix Fusion Bites</title>
+    <title>Jerix Fusion Bites - Gestion</title>
     <link rel="stylesheet" href="style.css">
 
     <!-- Firebase App (Core) -->
@@ -68,7 +68,7 @@
 <!-- Section Galerie d'images -->
 <section class="gallery-section">
     <button class="gallery-btn prev-btn" id="prevBtn">❮</button>
-    
+
     <div class="gallery-container" id="galleryContainer">
         <div class="gallery-item"><img src="Pizza.jpg" alt="Pizza"></div>
         <div class="gallery-item"><img src="Burger.jpg" alt="Burger"></div>
@@ -79,6 +79,32 @@
     </div>
 
     <button class="gallery-btn next-btn" id="nextBtn">❯</button>
+</section>
+
+<!-- Gestion des Catégories (Ordre du premier en haut au dernier en bas) -->
+<section class="about-section" id="categoryOrderSection" style="padding-bottom: 20px;">
+    <div class="about-container" style="max-width: 720px; text-align: left;">
+        <h2 class="about-title" style="text-align: center;">Ordre des Catégories</h2>
+        <p style="color: #ccc; font-size: 0.9rem; margin-bottom: 12px;">
+            Utilisez <strong>↑</strong> et <strong>↓</strong> pour placer les catégories de haut en bas, puis cliquez sur <strong>Enregistrer l'ordre</strong> pour fixer l'affichage sur la page d'accueil.
+        </p>
+
+        <div style="display: flex; gap: 10px; margin-bottom: 14px;">
+            <input type="text" id="newCategoryName" placeholder="Nom de la nouvelle catégorie" style="flex: 1; padding: 10px; border-radius: 6px; border: 1px solid #444; background: #1a1a1a; color: #fff;">
+            <button type="button" id="addCategoryBtn" style="padding: 10px 16px; background: #ffd700; color: #000; border: none; border-radius: 6px; font-weight: bold; cursor: pointer;">
+                Ajouter
+            </button>
+        </div>
+
+        <div id="categoryList" style="display: flex; flex-direction: column; gap: 8px;"></div>
+
+        <div style="display: flex; align-items: center; gap: 12px; margin-top: 16px;">
+            <button type="button" id="saveCategoryOrderBtn" style="padding: 10px 18px; background: #ffd700; color: #000; border: none; border-radius: 6px; font-weight: bold; cursor: pointer;">
+                💾 Enregistrer l'ordre
+            </button>
+            <span id="categoryOrderStatus" style="font-size: 0.88rem; color: #ffd700;"></span>
+        </div>
+    </div>
 </section>
 
 <!-- Section Menu Principal -->
@@ -96,7 +122,7 @@
         <div class="about-header-badges">
             <img src="halal-logo.png" alt="Halal" class="halal-badge" onerror="this.style.display='none'">
         </div>
-        
+
         <h2 class="about-title">À propos de Jerix Fusion Bites</h2>
         <div class="about-content">
             <p>
@@ -105,15 +131,15 @@
 
             <div class="brochure-info-box">
                 <div class="info-row">
-                    <strong>📍 Adresse :</strong> 
+                    <strong>📍 Adresse :</strong>
                     <a href="https://www.google.com/maps/place/JERIX/@48.7891416,2.3004145,19.42z/data=!4m6!3m5!1s0x47e6716cda6e3697:0x23008c41a8358ff2!8m2!3d48.7890221!4d2.3011929!16s%2Fg%2F11zb2yjr0w?entry=ttu&g_ep=EgoyMDI2MTExOC4xIKXMDSoASAFQAw%3D%3D" target="_blank" class="map-link">
                         11 Place des Brugnauts, 92220 Bagneux
                     </a>
                 </div>
                 <div class="info-row">
-                    <strong>📞 Téléphone :</strong> 
-                    <a href="tel:0145461482" style="color: #ffd700; font-size: 1.2em; font-weight: bold; text-decoration: none;">01 45 46 14 82</a> 
-                    / 
+                    <strong>📞 Téléphone :</strong>
+                    <a href="tel:0145461482" style="color: #ffd700; font-size: 1.2em; font-weight: bold; text-decoration: none;">01 45 46 14 82</a>
+                    /
                     <a href="tel:0788390264" style="color: #ffd700; font-size: 1.2em; font-weight: bold; text-decoration: none;">07 88 39 02 64</a>
                 </div>
             </div>
@@ -164,8 +190,8 @@ const db = firebase.firestore();
 // 🔐 FIXED HEADER UI & DROPDOWN LOGIC
 // ----------------------------------------------------
 auth.onAuthStateChanged((user) => {
-    let authContainer = document.getElementById('headerAuthContainer') || 
-                        document.querySelector('.auth-btn') || 
+    let authContainer = document.getElementById('headerAuthContainer') ||
+                        document.querySelector('.auth-btn') ||
                         document.querySelector('a[href="auth.html"]');
 
     if (!authContainer) return;
@@ -268,10 +294,10 @@ window.logoutUser = function() {
 let allProductsCache = [];
 let allCategoriesCache = [];
 let currentCategoryFilter = '';
+let isSavingCategoryOrder = false;
+let hasUnsavedCategoryOrder = false;
 
 document.addEventListener("DOMContentLoaded", function() {
-    console.log("DOM loaded successfully.");
-
     const galleryContainer = document.getElementById('galleryContainer');
     const prevBtn = document.getElementById('prevBtn');
     const nextBtn = document.getElementById('nextBtn');
@@ -309,9 +335,47 @@ document.addEventListener("DOMContentLoaded", function() {
         });
     }
 
+    const addCatBtn = document.getElementById('addCategoryBtn');
+    const newCatInput = document.getElementById('newCategoryName');
+    if (addCatBtn && newCatInput) {
+        addCatBtn.addEventListener('click', async () => {
+            const name = newCatInput.value.trim();
+            if (!name) return;
+            try {
+                await db.collection("categories").add({
+                    name: name,
+                    order: allCategoriesCache.length
+                });
+                newCatInput.value = '';
+                setCategoryOrderStatus("Catégorie ajoutée.");
+            } catch (err) {
+                console.error("Erreur ajout catégorie :", err);
+                setCategoryOrderStatus("Erreur lors de l'ajout.", true);
+            }
+        });
+    }
+
+    const saveOrderBtn = document.getElementById('saveCategoryOrderBtn');
+    if (saveOrderBtn) {
+        saveOrderBtn.addEventListener('click', async () => {
+            if (allCategoriesCache.length === 0) return;
+            saveOrderBtn.disabled = true;
+            setCategoryOrderStatus("Enregistrement en cours...");
+            await saveCategoryOrderToFirestore(allCategoriesCache, true);
+            saveOrderBtn.disabled = false;
+        });
+    }
+
     loadLiveCategoriesAndMenu();
     updateCartUI();
 });
+
+function setCategoryOrderStatus(msg, isError = false) {
+    const statusEl = document.getElementById('categoryOrderStatus');
+    if (!statusEl) return;
+    statusEl.textContent = msg;
+    statusEl.style.color = isError ? '#ff4444' : '#ffd700';
+}
 
 // Sort categories from first (top) to last (bottom)
 function sortCategoriesByOrder(categories) {
@@ -323,13 +387,99 @@ function sortCategoriesByOrder(categories) {
     });
 }
 
+async function saveCategoryOrderToFirestore(list, showSuccess = false) {
+    isSavingCategoryOrder = true;
+    try {
+        const batch = db.batch();
+        list.forEach((cat, idx) => {
+            const ref = db.collection("categories").doc(cat.id);
+            batch.update(ref, { order: idx });
+        });
+        await batch.commit();
+        hasUnsavedCategoryOrder = false;
+        if (showSuccess) {
+            setCategoryOrderStatus("✓ Ordre enregistré pour la page d'accueil.");
+        }
+    } catch (error) {
+        console.error("Erreur lors de la sauvegarde de l'ordre :", error);
+        setCategoryOrderStatus("Erreur lors de l'enregistrement.", true);
+    } finally {
+        isSavingCategoryOrder = false;
+    }
+}
+
+window.moveCategoryItem = async function(index, direction) {
+    const targetIndex = index + direction;
+    if (targetIndex < 0 || targetIndex >= allCategoriesCache.length) return;
+
+    hasUnsavedCategoryOrder = true;
+
+    const copy = [...allCategoriesCache];
+    const temp = copy[index];
+    copy[index] = copy[targetIndex];
+    copy[targetIndex] = temp;
+
+    allCategoriesCache = copy.map((cat, idx) => ({ ...cat, order: idx }));
+    renderCategoryOrderList();
+    renderSidebarCategories();
+    setCategoryOrderStatus("Ordre modifié — cliquez sur « Enregistrer l'ordre » pour confirmer.");
+
+    await saveCategoryOrderToFirestore(allCategoriesCache, false);
+};
+
+function renderCategoryOrderList() {
+    const listEl = document.getElementById('categoryList');
+    if (!listEl) return;
+
+    listEl.innerHTML = '';
+    if (allCategoriesCache.length === 0) {
+        listEl.innerHTML = `<p style="color: #888;">Aucune catégorie.</p>`;
+        return;
+    }
+
+    allCategoriesCache.forEach((cat, index) => {
+        const row = document.createElement('div');
+        row.style.cssText = "display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; background: #1e1e1e; border: 1px solid #444; border-radius: 6px;";
+
+        const left = document.createElement('div');
+        left.style.cssText = "display: flex; align-items: center; gap: 8px; color: #fff;";
+        left.innerHTML = `<span style="color: #ffd700; font-weight: bold;">#${index + 1}</span><span>${cat.name}</span>`;
+
+        const controls = document.createElement('div');
+        controls.style.cssText = "display: flex; gap: 6px;";
+
+        const upBtn = document.createElement('button');
+        upBtn.type = 'button';
+        upBtn.textContent = '↑';
+        upBtn.disabled = index === 0;
+        upBtn.style.cssText = "padding: 4px 9px; background: #2c2c2c; color: #ffd700; border: 1px solid #555; border-radius: 4px; cursor: pointer;";
+        upBtn.onclick = () => window.moveCategoryItem(index, -1);
+
+        const downBtn = document.createElement('button');
+        downBtn.type = 'button';
+        downBtn.textContent = '↓';
+        downBtn.disabled = index === allCategoriesCache.length - 1;
+        downBtn.style.cssText = "padding: 4px 9px; background: #2c2c2c; color: #ffd700; border: 1px solid #555; border-radius: 4px; cursor: pointer;";
+        downBtn.onclick = () => window.moveCategoryItem(index, 1);
+
+        controls.appendChild(upBtn);
+        controls.appendChild(downBtn);
+
+        row.appendChild(left);
+        row.appendChild(controls);
+        listEl.appendChild(row);
+    });
+}
+
 function loadLiveCategoriesAndMenu() {
     db.collection("categories").onSnapshot((snapshot) => {
+        if (isSavingCategoryOrder || hasUnsavedCategoryOrder) return;
         const rawCategories = [];
         snapshot.forEach((doc) => {
             rawCategories.push({ id: doc.id, ...doc.data() });
         });
         allCategoriesCache = sortCategoriesByOrder(rawCategories);
+        renderCategoryOrderList();
         renderSidebarCategories();
 
         if (allCategoriesCache.length > 0) {
@@ -364,7 +514,7 @@ function renderSidebarCategories() {
 
     const categoryGroupDiv = document.createElement('div');
     categoryGroupDiv.className = 'menu-category';
-    
+
     const buttonsContainer = document.createElement('div');
     buttonsContainer.className = 'menu-buttons';
 
@@ -395,7 +545,7 @@ function renderProductDisplay() {
         return;
     }
 
-    const filtered = allProductsCache.filter(p => 
+    const filtered = allProductsCache.filter(p =>
         p.category && p.category.trim().toLowerCase() === currentCategoryFilter.trim().toLowerCase()
     );
 
@@ -409,22 +559,22 @@ function renderProductDisplay() {
         const safeName = product.name.replace(/'/g, "\\'");
 
         const card = document.createElement('div');
-        card.className = 'product-card menu-item-card'; 
+        card.className = 'product-card menu-item-card';
         card.style.maxWidth = '300px';
 
         card.innerHTML = `
-            <img src="${product.image || 'https://via.placeholder.com/200x150'}" 
-                 alt="${product.name}" 
+            <img src="${product.image || 'https://via.placeholder.com/200x150'}"
+                 alt="${product.name}"
                  style="width: 100%; height: 200px; object-fit: cover; border-radius: 8px 8px 0 0;"
                  onerror="this.src='https://via.placeholder.com/200x150'">
-            
+
             <div class="product-info menu-item-details" style="padding: 12px; display: flex; flex-direction: column; gap: 8px;">
                 <div class="product-header" style="display: flex; justify-content: space-between; align-items: center;">
                     <span class="product-name" style="font-weight: bold; text-transform: uppercase; color: #fff;">${product.name}</span>
                     <span class="product-price price" style="color: #ffd700; font-weight: bold;">${priceNum.toFixed(2)} €</span>
                 </div>
                 ${product.desc ? `<p class="product-desc" style="color: #aaa; font-size: 0.85em; margin: 0;">${product.desc}</p>` : ''}
-                
+
                 <button onclick="window.addToCart('${safeName}', ${priceNum})" class="add-to-cart-btn btn-add" style="
                     margin-top: 10px;
                     width: 100%;
@@ -450,8 +600,6 @@ function renderProductDisplay() {
 window.cart = JSON.parse(localStorage.getItem("jerix_cart")) || [];
 
 window.addToCart = function(productName, productPrice) {
-    console.log(`Adding to cart: ${productName} (${productPrice}€)`);
-
     const priceNum = parseFloat(productPrice) || 0;
     const existingIndex = window.cart.findIndex(item => item.name === productName);
 
@@ -492,7 +640,7 @@ function updateCartUI() {
         window.cart.forEach((item, index) => {
             const qty = item.quantity || 1;
             const itemTotal = (item.price || item.basePrice || 0) * qty;
-            
+
             totalQuantity += qty;
             totalPrice += itemTotal;
 

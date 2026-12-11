@@ -18,6 +18,7 @@ let allCategoriesCache = [];
 let salesChartInstance = null;
 let ordersChartInstance = null;
 let isReorderingCategories = false;
+let hasUnsavedCategoryOrder = false;
 
 // 1. Admin Authentication Check
 auth.onAuthStateChanged((user) => {
@@ -28,6 +29,7 @@ auth.onAuthStateChanged((user) => {
                 initCharts();
                 loadCategoriesAndMenu();
                 loadAnalyticsData();
+                bindSaveCategoryOrderButton();
             } else {
                 alert("Accès refusé. Réservé aux administrateurs.");
                 window.location.href = 'index.html';
@@ -144,13 +146,58 @@ function sortCategoriesByOrder(categories) {
     });
 }
 
+function setCategoryOrderStatus(message, isError = false) {
+    const statusEl = document.getElementById('categoryOrderStatus');
+    if (!statusEl) return;
+    statusEl.textContent = message;
+    statusEl.style.color = isError ? '#ff4444' : '#ffd700';
+}
+
+async function persistCategoryOrder(categoriesList, showConfirmation = false) {
+    isReorderingCategories = true;
+    try {
+        const batch = db.batch();
+        categoriesList.forEach((cat, idx) => {
+            const ref = db.collection("categories").doc(cat.id);
+            batch.update(ref, { order: idx });
+        });
+        await batch.commit();
+        hasUnsavedCategoryOrder = false;
+        if (showConfirmation) {
+            setCategoryOrderStatus("✓ Ordre enregistré pour la page d'accueil.");
+        }
+    } catch (error) {
+        console.error("Erreur lors de la mise à jour de l'ordre des catégories :", error);
+        setCategoryOrderStatus("Erreur lors de l'enregistrement de l'ordre.", true);
+        if (showConfirmation) {
+            alert("Impossible d'enregistrer le nouvel ordre des catégories.");
+        }
+    } finally {
+        isReorderingCategories = false;
+    }
+}
+
+function bindSaveCategoryOrderButton() {
+    const saveBtn = document.getElementById('saveCategoryOrderBtn');
+    if (!saveBtn || saveBtn.dataset.bound === 'true') return;
+    saveBtn.dataset.bound = 'true';
+
+    saveBtn.addEventListener('click', async () => {
+        if (allCategoriesCache.length === 0) return;
+        saveBtn.disabled = true;
+        setCategoryOrderStatus("Enregistrement en cours...");
+        await persistCategoryOrder(allCategoriesCache, true);
+        saveBtn.disabled = false;
+    });
+}
+
 // 3. Load Categories and Menu Products in Real-time from Firestore
 const menuTableBody = document.getElementById('menuTableBody');
 const addProductForm = document.getElementById('addProductForm');
 
 function loadCategoriesAndMenu() {
     db.collection("categories").onSnapshot((snapshot) => {
-        if (isReorderingCategories) return;
+        if (isReorderingCategories || hasUnsavedCategoryOrder) return;
         const rawCategories = [];
         snapshot.forEach((doc) => {
             rawCategories.push({ id: doc.id, ...doc.data() });
@@ -246,7 +293,7 @@ window.moveCategory = async function(index, direction) {
     const targetIndex = index + direction;
     if (targetIndex < 0 || targetIndex >= allCategoriesCache.length) return;
 
-    isReorderingCategories = true;
+    hasUnsavedCategoryOrder = true;
 
     const updated = [...allCategoriesCache];
     const temp = updated[index];
@@ -255,20 +302,9 @@ window.moveCategory = async function(index, direction) {
 
     allCategoriesCache = updated.map((cat, idx) => ({ ...cat, order: idx }));
     renderAdminCategories();
+    setCategoryOrderStatus("Modifications non enregistrées — cliquez sur « Enregistrer l'ordre ».");
 
-    try {
-        const batch = db.batch();
-        allCategoriesCache.forEach((cat, idx) => {
-            const ref = db.collection("categories").doc(cat.id);
-            batch.update(ref, { order: idx });
-        });
-        await batch.commit();
-    } catch (error) {
-        console.error("Erreur lors de la mise à jour de l'ordre des catégories :", error);
-        alert("Impossible d'enregistrer le nouvel ordre des catégories.");
-    } finally {
-        isReorderingCategories = false;
-    }
+    await persistCategoryOrder(allCategoriesCache, false);
 };
 
 window.filterCategory = function(category, btnElement) {
