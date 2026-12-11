@@ -59,10 +59,10 @@ function initCharts() {
             maintainAspectRatio: false,
             plugins: { legend: { display: false } },
             scales: {
-                y: { 
+                y: {
                     beginAtZero: true,
-                    ticks: { color: '#aaa' }, 
-                    grid: { color: '#333' } 
+                    ticks: { color: '#aaa' },
+                    grid: { color: '#333' }
                 },
                 x: { ticks: { color: '#aaa' }, grid: { display: false } }
             }
@@ -133,16 +133,27 @@ function loadAnalyticsData() {
     });
 }
 
+// Helper to sort categories from first (top) to last (bottom)
+function sortCategoriesByOrder(categories) {
+    return [...categories].sort((a, b) => {
+        const orderA = typeof a.order === 'number' ? a.order : Number.MAX_SAFE_INTEGER;
+        const orderB = typeof b.order === 'number' ? b.order : Number.MAX_SAFE_INTEGER;
+        if (orderA !== orderB) return orderA - orderB;
+        return (a.name || '').localeCompare(b.name || '', 'fr');
+    });
+}
+
 // 3. Load Categories and Menu Products in Real-time from Firestore
 const menuTableBody = document.getElementById('menuTableBody');
 const addProductForm = document.getElementById('addProductForm');
 
 function loadCategoriesAndMenu() {
     db.collection("categories").onSnapshot((snapshot) => {
-        allCategoriesCache = [];
+        const rawCategories = [];
         snapshot.forEach((doc) => {
-            allCategoriesCache.push({ id: doc.id, ...doc.data() });
+            rawCategories.push({ id: doc.id, ...doc.data() });
         });
+        allCategoriesCache = sortCategoriesByOrder(rawCategories);
         renderAdminCategories();
         renderTable();
     });
@@ -160,14 +171,19 @@ function renderAdminCategories() {
     const tabsContainer = document.getElementById('adminCategoryTabs');
     const selectDropdown = document.getElementById('productCategory');
     const categoryList = document.getElementById('categoryList');
-    
+
     if (!tabsContainer || !selectDropdown) return;
 
     tabsContainer.innerHTML = `<button class="tab-btn ${currentCategoryFilter === 'All' ? 'active' : ''}" onclick="filterCategory('All', this)">Tous</button>`;
     selectDropdown.innerHTML = '';
-    if (categoryList) categoryList.innerHTML = '';
+    if (categoryList) {
+        categoryList.innerHTML = '';
+        categoryList.style.display = 'flex';
+        categoryList.style.flexDirection = 'column';
+        categoryList.style.gap = '8px';
+    }
 
-    allCategoriesCache.forEach(cat => {
+    allCategoriesCache.forEach((cat, index) => {
         const btn = document.createElement('button');
         btn.className = `tab-btn ${currentCategoryFilter === cat.name ? 'active' : ''}`;
         btn.textContent = cat.name;
@@ -180,13 +196,75 @@ function renderAdminCategories() {
         selectDropdown.appendChild(opt);
 
         if (categoryList) {
-            const chip = document.createElement('div');
-            chip.style.cssText = "background:#1e1e1e; border:1px solid #444; padding:5px 10px; border-radius:4px; display:inline-flex; align-items:center; gap:8px;";
-            chip.innerHTML = `<span>${cat.name}</span> <button class="btn-danger" style="padding:2px 6px; font-size:0.75em;" onclick="deleteCategory('${cat.id}')">X</button>`;
-            categoryList.appendChild(chip);
+            const row = document.createElement('div');
+            row.style.cssText = "background:#1e1e1e; border:1px solid #444; padding:8px 12px; border-radius:6px; display:flex; align-items:center; justify-content:space-between; gap:10px;";
+
+            const leftGroup = document.createElement('div');
+            leftGroup.style.cssText = "display:flex; align-items:center; gap:8px;";
+            leftGroup.innerHTML = `<span style="color:#ffd700; font-weight:bold;">#${index + 1}</span><span>${cat.name}</span>`;
+
+            const rightGroup = document.createElement('div');
+            rightGroup.style.cssText = "display:flex; align-items:center; gap:6px;";
+
+            const upBtn = document.createElement('button');
+            upBtn.type = 'button';
+            upBtn.textContent = '↑';
+            upBtn.title = 'Monter';
+            upBtn.disabled = index === 0;
+            upBtn.style.cssText = "padding:3px 8px; cursor:pointer; background:#2c2c2c; color:#ffd700; border:1px solid #555; border-radius:4px;";
+            upBtn.onclick = () => moveCategory(index, -1);
+
+            const downBtn = document.createElement('button');
+            downBtn.type = 'button';
+            downBtn.textContent = '↓';
+            downBtn.title = 'Descendre';
+            downBtn.disabled = index === allCategoriesCache.length - 1;
+            downBtn.style.cssText = "padding:3px 8px; cursor:pointer; background:#2c2c2c; color:#ffd700; border:1px solid #555; border-radius:4px;";
+            downBtn.onclick = () => moveCategory(index, 1);
+
+            const delBtn = document.createElement('button');
+            delBtn.type = 'button';
+            delBtn.className = 'btn-danger';
+            delBtn.textContent = 'X';
+            delBtn.style.cssText = "padding:3px 8px; font-size:0.8em; cursor:pointer;";
+            delBtn.onclick = () => deleteCategory(cat.id);
+
+            rightGroup.appendChild(upBtn);
+            rightGroup.appendChild(downBtn);
+            rightGroup.appendChild(delBtn);
+
+            row.appendChild(leftGroup);
+            row.appendChild(rightGroup);
+            categoryList.appendChild(row);
         }
     });
 }
+
+window.moveCategory = async function(index, direction) {
+    const targetIndex = index + direction;
+    if (targetIndex < 0 || targetIndex >= allCategoriesCache.length) return;
+
+    const updated = [...allCategoriesCache];
+    const temp = updated[index];
+    updated[index] = updated[targetIndex];
+    updated[targetIndex] = temp;
+
+    // Update local cache right away for instant UI feedback
+    allCategoriesCache = updated.map((cat, idx) => ({ ...cat, order: idx }));
+    renderAdminCategories();
+
+    try {
+        const batch = db.batch();
+        allCategoriesCache.forEach((cat, idx) => {
+            const ref = db.collection("categories").doc(cat.id);
+            batch.update(ref, { order: idx });
+        });
+        await batch.commit();
+    } catch (error) {
+        console.error("Erreur lors de la mise à jour de l'ordre des catégories :", error);
+        alert("Impossible d'enregistrer le nouvel ordre des catégories.");
+    }
+};
 
 window.filterCategory = function(category, btnElement) {
     currentCategoryFilter = category;
@@ -198,8 +276,8 @@ window.filterCategory = function(category, btnElement) {
 function renderTable() {
     if (!menuTableBody) return;
     menuTableBody.innerHTML = "";
-    const filteredProducts = currentCategoryFilter === 'All' 
-        ? allProductsCache 
+    const filteredProducts = currentCategoryFilter === 'All'
+        ? allProductsCache
         : allProductsCache.filter(p => p.category === currentCategoryFilter);
 
     if (filteredProducts.length === 0) {
@@ -249,7 +327,8 @@ if (addCategoryBtn) {
         if (!catName) return;
 
         db.collection("categories").add({
-            name: catName
+            name: catName,
+            order: allCategoriesCache.length
         }).then(() => {
             catNameInput.value = '';
             alert("Catégorie ajoutée avec succès !");
@@ -316,6 +395,7 @@ window.deleteProduct = function(id) {
         });
     }
 };
+
 window.resetOrdersAndPayments = async function () {
     const confirmed = confirm(
         "Voulez-vous vraiment réinitialiser toutes les commandes ainsi que les totaux Carte (€) et Espèces (€) à 0.00 € ?"
