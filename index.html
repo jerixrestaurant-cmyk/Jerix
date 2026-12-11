@@ -33,9 +33,6 @@
     </nav>
 </header>
 
-<!-- Payment Status Banner (Transaction Successful / Unsuccessful) -->
-<div id="paymentStatusBanner" style="display: none; max-width: 720px; margin: 20px auto 0; padding: 16px 20px; border-radius: 8px; text-align: center; font-weight: bold;"></div>
-
 <!-- Top Ticker -->
 <div class="ticker-wrap">
     <div class="ticker">
@@ -70,7 +67,7 @@
 
 <!-- Section Galerie d'images -->
 <section class="gallery-section">
-    <button class="gallery-btn prev-btn" id="prevBtn">&#10094;</button>
+    <button class="gallery-btn prev-btn" id="prevBtn">❮</button>
     
     <div class="gallery-container" id="galleryContainer">
         <div class="gallery-item"><img src="Pizza.jpg" alt="Pizza"></div>
@@ -81,7 +78,7 @@
         <div class="gallery-item"><img src="Salad.jpg" alt="Salade"></div>
     </div>
 
-    <button class="gallery-btn next-btn" id="nextBtn">&#10095;</button>
+    <button class="gallery-btn next-btn" id="nextBtn">❯</button>
 </section>
 
 <!-- Section Menu Principal -->
@@ -167,7 +164,6 @@ const db = firebase.firestore();
 // 🔐 FIXED HEADER UI & DROPDOWN LOGIC
 // ----------------------------------------------------
 auth.onAuthStateChanged((user) => {
-    // Locate target container
     let authContainer = document.getElementById('headerAuthContainer') || 
                         document.querySelector('.auth-btn') || 
                         document.querySelector('a[href="auth.html"]');
@@ -211,7 +207,6 @@ auth.onAuthStateChanged((user) => {
 function renderHeaderProfile(container, initials, name, role, isAdmin) {
     const profileHTML = `
         <div id="headerAuthContainer" class="user-profile-wrapper" style="position: relative; display: inline-block;">
-            <!-- Profile Trigger Header -->
             <div id="profileToggle" style="display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 6px 12px; border-radius: 8px; background: rgba(255,255,255,0.08); user-select: none;">
                 <div style="width: 36px; height: 36px; border-radius: 50%; background-color: #ffd700; color: #000; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 0.9em; box-shadow: 0 0 5px rgba(255,215,0,0.5);">
                     ${initials}
@@ -223,7 +218,6 @@ function renderHeaderProfile(container, initials, name, role, isAdmin) {
                 <span style="color: #aaa; font-size: 0.7em; margin-left: 4px;">▼</span>
             </div>
 
-            <!-- Floating Dropdown Menu -->
             <div id="profileDropdown" style="display: none; position: absolute; top: calc(100% + 8px); left: 0; background: #181818; border: 1px solid #333; border-radius: 8px; box-shadow: 0 8px 20px rgba(0,0,0,0.8); z-index: 99999; min-width: 180px; overflow: hidden;">
                 ${isAdmin ? `
                     <a href="manage.html" style="display: flex; align-items: center; gap: 10px; padding: 12px 16px; color: #ffd700; text-decoration: none; font-size: 0.85em; border-bottom: 1px solid #282828; font-weight: bold; background: rgba(255, 215, 0, 0.05);">
@@ -246,7 +240,6 @@ function renderHeaderProfile(container, initials, name, role, isAdmin) {
 
     container.outerHTML = profileHTML;
 
-    // Attach Toggle Listener
     setTimeout(() => {
         const toggle = document.getElementById('profileToggle');
         const dropdown = document.getElementById('profileDropdown');
@@ -276,51 +269,9 @@ let allProductsCache = [];
 let allCategoriesCache = [];
 let currentCategoryFilter = '';
 
-// Global Cart Initialization
-window.cart = JSON.parse(localStorage.getItem("jerix_cart")) || [];
-
-// ----------------------------------------------------
-// 💳 STRIPE RETURN STATUS BANNER LOGIC
-// ----------------------------------------------------
-function handlePaymentReturnStatus() {
-    const params = new URLSearchParams(window.location.search);
-    const paymentStatus = params.get("payment");
-    const sessionId = params.get("session_id");
-    const banner = document.getElementById("paymentStatusBanner");
-
-    if (!banner || !paymentStatus) return;
-
-    banner.style.display = "block";
-
-    if (paymentStatus === "success") {
-        banner.style.background = "#142e1b";
-        banner.style.border = "1px solid #2ecc71";
-        banner.style.color = "#a6f3c1";
-        banner.innerHTML = `
-            Transaction successful — Your payment has been received${sessionId ? ` (Ref: ${sessionId.slice(-8)})` : ""}.
-        `;
-        window.cart = [];
-        localStorage.removeItem("jerix_cart");
-    } else if (paymentStatus === "cancel" || paymentStatus === "failed") {
-        banner.style.background = "#331414";
-        banner.style.border = "1px solid #e74c3c";
-        banner.style.color = "#ffb3ab";
-        banner.textContent = "Transaction unsuccessful — Your payment was not completed. Please try again.";
-    }
-
-    if (window.history && window.history.replaceState) {
-        const cleanUrl = window.location.origin + window.location.pathname;
-        window.history.replaceState({}, document.title, cleanUrl);
-    }
-}
-
 document.addEventListener("DOMContentLoaded", function() {
     console.log("DOM loaded successfully.");
-    handlePaymentReturnStatus();
 
-// ----------------------------------------------------
-    // 🖼️ GALLERY SLIDER CONTROLS (Pizza, Burger, Tacos, Sandwich, etc.)
-    // ----------------------------------------------------
     const galleryContainer = document.getElementById('galleryContainer');
     const prevBtn = document.getElementById('prevBtn');
     const nextBtn = document.getElementById('nextBtn');
@@ -347,11 +298,9 @@ document.addEventListener("DOMContentLoaded", function() {
             updateGallery();
         });
 
-        // Recalculate position if the window is resized
         window.addEventListener('resize', updateGallery);
     }
 
-    // Toggle Floating Checkout Drawer
     const checkoutToggle = document.getElementById('checkoutBoxToggle');
     const checkoutContent = document.getElementById('checkoutBoxContent');
     if (checkoutToggle && checkoutContent) {
@@ -364,12 +313,23 @@ document.addEventListener("DOMContentLoaded", function() {
     updateCartUI();
 });
 
+// Sort categories from first (top) to last (bottom)
+function sortCategoriesByOrder(categories) {
+    return [...categories].sort((a, b) => {
+        const orderA = typeof a.order === 'number' ? a.order : Number.MAX_SAFE_INTEGER;
+        const orderB = typeof b.order === 'number' ? b.order : Number.MAX_SAFE_INTEGER;
+        if (orderA !== orderB) return orderA - orderB;
+        return (a.name || '').localeCompare(b.name || '', 'fr');
+    });
+}
+
 function loadLiveCategoriesAndMenu() {
     db.collection("categories").onSnapshot((snapshot) => {
-        allCategoriesCache = [];
+        const rawCategories = [];
         snapshot.forEach((doc) => {
-            allCategoriesCache.push({ id: doc.id, ...doc.data() });
+            rawCategories.push({ id: doc.id, ...doc.data() });
         });
+        allCategoriesCache = sortCategoriesByOrder(rawCategories);
         renderSidebarCategories();
 
         if (allCategoriesCache.length > 0) {
@@ -486,7 +446,9 @@ function renderProductDisplay() {
     });
 }
 
-// 🎯 REAL ADD TO CART LOGIC
+// Global Cart Initialization
+window.cart = JSON.parse(localStorage.getItem("jerix_cart")) || [];
+
 window.addToCart = function(productName, productPrice) {
     console.log(`Adding to cart: ${productName} (${productPrice}€)`);
 
